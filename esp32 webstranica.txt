@@ -1,0 +1,268 @@
+#include <WiFi.h>
+#include <WebServer.h>
+
+// Replace with your network credentials
+const char* ssid = "Net_262027";
+const char* password = "110008110008";
+
+WebServer server(80);
+
+// HTML content for your webpage
+const char* htmlPage = R"rawliteral(
+  
+<!DOCTYPE html>
+<html lang="bs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Elektronika Kviz</title>
+
+  <!-- Bootstrap 5 CSS CDN -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <!-- Bootstrap Icons CDN -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+  <style>
+    :root {
+      --school-blue: #003366;
+      --school-yellow: #ffcc00;
+    }
+    
+    .navbar-school {
+      background-color: var(--school-blue) !important;
+    }
+
+    .btn-school-yellow {
+      background-color: var(--school-yellow);
+      color: #000;
+      font-weight: bold;
+      border: none;
+    }
+
+    .btn-school-yellow:hover {
+      background-color: #e6b800;
+      color: #000;
+    }
+
+    .school-accent {
+      color: var(--school-yellow);
+    }
+  </style>
+</head>
+<body class="bg-white pb-5">
+
+  <!-- Navbar -->
+  <nav class="navbar navbar-expand-lg navbar-school sticky-top shadow-sm">
+    <div class="container">
+      <a class="navbar-brand fw-bold text-white" href="#">
+        <i class="bi bi-cpu me-2 school-accent"></i>Elektronika Kviz
+      </a>
+      <div class="d-flex align-items-center gap-3">
+        <span class="navbar-text text-white fw-bold" id="navScore">Rezultat: --/20</span>
+        <button type="button" class="btn btn-outline-light btn-sm" onclick="resetQuiz()">Resetuj</button>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Main Content -->
+  <main class="container my-5" style="max-width: 800px;">
+    
+    <!-- Header -->
+    <div class="text-center mb-5 p-4 rounded shadow-sm" style="background-color: #f4f8fb; border-top: 5px solid var(--school-blue);">
+      <h1 class="display-5 fw-bold" style="color: var(--school-blue);">Test Znanja iz Elektronike</h1>
+      <p class="lead text-secondary">Odgovorite na svih 20 pitanja ispod da izračunate svoju konačnu ocjenu.</p>
+    </div>
+
+    <!-- Quiz Form -->
+    <form id="quizForm">
+      
+      <!-- Questions Container -->
+      <div id="questionsContainer" class="d-flex flex-column gap-4"></div>
+
+      <!-- Submit Section -->
+      <div class="text-center mt-5">
+        <button type="submit" class="btn btn-school-yellow btn-lg px-5 shadow">Predaj Odgovore</button>
+      </div>
+
+    </form>
+
+    <!-- Results Card -->
+    <div id="resultCard" class="card shadow mt-5 d-none border-0" style="background-color: #f4f8fb;">
+      <div class="card-body text-center p-4">
+        <h2 class="card-title mb-3" style="color: var(--school-blue);">Rezultati Kviza</h2>
+        <div class="display-3 fw-bold mb-2" id="scoreDisplay" style="color: var(--school-blue);">0 / 20</div>
+        <div class="h4 text-muted mb-3" id="percentDisplay">0%</div>
+        <div class="alert fs-3 fw-bold d-inline-block px-5 py-3 mb-0 shadow-sm" id="gradeBadge">Ocjena: -</div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Bootstrap 5 JS Bundle CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- Quiz Logic -->
+  <script>
+    const questionsData = [
+      { id: 1, text: "1. Koja je jedinica električnog otpora?", options: ["Amper", "Volt", "Ohm", "Watt"], correct: 2 },
+      { id: 2, text: "2. Koja komponenta skladišti električnu energiju u električnom polju?", options: ["Otpornik", "Kondenzator", "Induktor", "Dioda"], correct: 1 },
+      { id: 3, text: "3. Šta znači skraćenica LED?", options: ["Light Emitting Diode", "Low Energy Device", "Linear Electronic Element", "Logic Emitting Display"], correct: 0 },
+      { id: 4, text: "4. Prema Ohmovom zakonu, napon (V) je jednak:", options: ["I / R", "I * R", "R / I", "I + R"], correct: 1 },
+      { id: 5, text: "5. Koji poluvodički uređaj dozvoljava protok struje samo u jednom smjeru?", options: ["Tranzistor", "Dioda", "Kondenzator", "Transformator"], correct: 1 },
+      { id: 6, text: "6. Koja je jedinica električnog kapaciteta?", options: ["Farad", "Henry", "Tesla", "Weber"], correct: 0 },
+      { id: 7, text: "7. BJT tranzistor ima tri priključka: Emiter, Baza i:", options: ["Gate", "Drain", "Kolektor", "Source"], correct: 2 },
+      { id: 8, text: "8. Koja frekvencija je standardno kućno AC napajanje u Evropi?", options: ["60 Hz", "50 Hz", "120 Hz", "100 Hz"], correct: 1 },
+      { id: 9, text: "9. Koji integrirani krug (IC) je opšte poznat kao tajmer IC?", options: ["LM741", "NE555", "LM7805", "CD4017"], correct: 1 },
+      { id: 10, text: "10. Koja boja se obično koristi za predstavljanje uzemljenja (GND) u DC ožičenju?", options: ["Crvena", "Crna", "Žuta", "Plava"], correct: 1 },
+      { id: 11, text: "11. Koja komponenta se suprotstavlja promjenama protoka električne struje?", options: ["Induktor", "Kondenzator", "Otpornik", "Dioda"], correct: 0 },
+      { id: 12, text: "12. Koji instrument mjeri električni napon (razliku potencijala)?", options: ["Ampermetar", "Voltmetar", "Ohmmetar", "Wattmetar"], correct: 1 },
+      { id: 13, text: "13. Koliki fiksni izlazni napon daje LM7805 regulator napona?", options: ["+12V", "+9V", "+5V", "+3.3V"], correct: 2 },
+      { id: 14, text: "14. Izlaz logičkih vrata je HIGH samo kada su SVI ulazi HIGH. O kojim vratima se radi?", options: ["OR Vrata", "AND Vrata", "NOT Vrata", "XOR Vrata"], correct: 1 },
+      { id: 15, text: "15. Koja jedinica mjeri električnu snagu?", options: ["Joule", "Volt", "Watt", "Amper"], correct: 2 },
+      { id: 16, text: "16. U serijskom krugu, šta ostaje konstantno kroz sve komponente?", options: ["Napon", "Struja", "Otpor", "Snaga"], correct: 1 },
+      { id: 17, text: "17. Kako se naziva binarni brojni sistem (baza-2) u digitalnoj elektronici?", options: ["Heksadecimalni", "Oktalni", "Binarni", "Dekadni"], correct: 2 },
+      { id: 18, text: "18. Koja komponenta pretvara naizmjeničnu struju (AC) u jednosmjernu (DC)?", options: ["Inverter", "Ispravljač (Rectifier)", "Pojačalo", "Oscilator"], correct: 1 },
+      { id: 19, text: "19. Šta znači skraćenica MOSFET?", options: ["Metal-Oxide-Semiconductor Field-Effect Transistor", "Metal-Oxide-Semiconductor Field-Effect Transformer", "Main Operational Solid-State Field Element", "Magnetic Optical Silicon Frequency Electronic Transistor"], correct: 0 },
+      { id: 20, text: "20. Koji simbol se koristi za označavanje električne induktivnosti u formulama?", options: ["C", "R", "L", "I"], correct: 2 }
+    ];
+
+    const container = document.getElementById('questionsContainer');
+
+    questionsData.forEach((q, qIndex) => {
+      const card = document.createElement('div');
+      card.className = 'card shadow-sm q-card border-0';
+      card.id = `qCard_${qIndex}`;
+      card.style.borderLeft = '4px solid #003366 !important';
+
+      let optionsHTML = '';
+      q.options.forEach((opt, optIndex) => {
+        optionsHTML += `
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="q${qIndex}" id="q${qIndex}_opt${optIndex}" value="${optIndex}" required>
+            <label class="form-check-label" for="q${qIndex}_opt${optIndex}">
+              ${opt}
+            </label>
+          </div>
+        `;
+      });
+
+      card.innerHTML = `
+        <div class="card-body bg-light rounded">
+          <h5 class="card-title fw-bold mb-3" style="color: #003366;">${q.text}</h5>
+          <div class="d-flex flex-column gap-2">${optionsHTML}</div>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+
+    document.getElementById('quizForm').addEventListener('submit', function(e) {
+      e.preventDefault();
+
+      let score = 0;
+      const total = questionsData.length;
+
+      questionsData.forEach((q, qIndex) => {
+        const selectedOption = document.querySelector(`input[name="q${qIndex}"]:checked`);
+        const card = document.getElementById(`qCard_${qIndex}`);
+
+        if (selectedOption) {
+          const answerIndex = parseInt(selectedOption.value);
+          if (answerIndex === q.correct) {
+            score++;
+            card.className = 'card shadow-sm border-success bg-success-subtle border-0';
+          } else {
+            card.className = 'card shadow-sm border-danger bg-danger-subtle border-0';
+          }
+        }
+      });
+
+      const percentage = Math.round((score / total) * 100);
+
+      // Grading logic matching your requested thresholds:
+      // < 41% -> 1
+      // 41% to 58% -> 2
+      // 59% to 66% -> 2 (gap bridge)
+      // 67% to 73% -> 3
+      // 74% to 85% -> 4
+      // > 85% -> 5
+      let grade = 1;
+      let badgeClass = 'alert-danger';
+
+      if (percentage < 41) {
+        grade = 1;
+        badgeClass = 'alert-danger';
+      } else if (percentage >= 41 && percentage <= 66) {
+        grade = 2;
+        badgeClass = 'alert-warning';
+      } else if (percentage >= 67 && percentage <= 73) {
+        grade = 3;
+        badgeClass = 'alert-info';
+      } else if (percentage >= 74 && percentage <= 85) {
+        grade = 4;
+        badgeClass = 'alert-primary';
+      } else {
+        grade = 5;
+        badgeClass = 'alert-success';
+      }
+
+      document.getElementById('navScore').innerText = `Rezultat: ${score}/${total}`;
+      document.getElementById('scoreDisplay').innerText = `${score} / ${total}`;
+      document.getElementById('percentDisplay').innerText = `${percentage}%`;
+      
+      const badge = document.getElementById('gradeBadge');
+      badge.className = `alert fs-3 fw-bold d-inline-block px-5 py-3 mb-0 shadow-sm ${badgeClass}`;
+      badge.innerText = `Ocjena: ${grade}`;
+
+      document.getElementById('resultCard').classList.remove('d-none');
+      document.getElementById('resultCard').scrollIntoView({ behavior: 'smooth' });
+    });
+
+    function resetQuiz() {
+      document.getElementById('quizForm').reset();
+      document.getElementById('resultCard').classList.add('d-none');
+      document.getElementById('navScore').innerText = `Rezultat: --/20`;
+
+      questionsData.forEach((q, qIndex) => {
+        const card = document.getElementById(`qCard_${qIndex}`);
+        card.className = 'card shadow-sm q-card border-0';
+      });
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  </script>
+
+</body>
+</html>
+
+)rawliteral";
+
+void handleRoot() {
+  server.send(200, "text/html", htmlPage);
+}
+
+void setup() {
+  Serial.begin(115200);
+  
+  // Connect to Wi-Fi
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  
+  Serial.println("\nWiFi connected!");
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP());
+
+  // Route for root / web page
+  server.on("/", handleRoot);
+  
+  // Start server
+  server.begin();
+  Serial.println("HTTP server started");
+}
+
+void loop() {
+  server.handleClient();
+}
+
