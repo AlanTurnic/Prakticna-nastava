@@ -1,0 +1,107 @@
+#include <WiFi.h>
+#include <WebServer.h>
+
+const char* WIFI_SSID = "YOUR_WIFI_NAME";
+const char* WIFI_PASS = "YOUR_WIFI_PASSWORD";
+
+const int SERVO_PIN = 13;
+const int STEP = 15;
+
+const int PWM_FREQ = 50;
+const int PWM_BITS = 14;
+const int PWM_CHANNEL = 0;
+
+WebServer server(80);
+
+int angle = 90;
+int leftCount = 0;
+int rightCount = 0;
+
+void writeServo(int degrees) {
+  int pulse = map(degrees, 0, 180, 500, 2400);
+  uint32_t duty = (uint32_t)pulse * (1 << PWM_BITS) / 20000;
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcWrite(SERVO_PIN, duty);
+#else
+  ledcWrite(PWM_CHANNEL, duty);
+#endif
+}
+
+void setupServo() {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcAttach(SERVO_PIN, PWM_FREQ, PWM_BITS);
+#else
+  ledcSetup(PWM_CHANNEL, PWM_FREQ, PWM_BITS);
+  ledcAttachPin(SERVO_PIN, PWM_CHANNEL);
+#endif
+  writeServo(angle);
+}
+
+void sendPage() {
+  String page = R"rawliteral(<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Servo control</title>
+<style>
+  body { font-family: sans-serif; text-align: center; margin-top: 40px; }
+  button { font-size: 24px; padding: 20px 30px; margin: 8px; }
+</style>
+</head>
+<body>
+<h1>Servo control</h1>
+<form action="/left" method="post" style="display:inline"><button>&#9664; Left</button></form>
+<form action="/right" method="post" style="display:inline"><button>Right &#9654;</button></form>
+)rawliteral";
+
+  page += "<p>Angle: " + String(angle) + "&deg;</p>";
+  page += "<p>Left presses: " + String(leftCount) + "</p>";
+  page += "<p>Right presses: " + String(rightCount) + "</p>";
+  page += "</body></html>";
+
+  server.send(200, "text/html", page);
+}
+
+void goHome() {
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
+void handleLeft() {
+  leftCount++;
+  angle = constrain(angle - STEP, 0, 180);
+  writeServo(angle);
+  goHome();
+}
+
+void handleRight() {
+  rightCount++;
+  angle = constrain(angle + STEP, 0, 180);
+  writeServo(angle);
+  goHome();
+}
+
+void setup() {
+  Serial.begin(115200);
+  setupServo();
+
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  Serial.print("Connecting to WiFi");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.print("\nOpen this in your browser: http://");
+  Serial.println(WiFi.localIP());
+
+  server.on("/", HTTP_GET, sendPage);
+  server.on("/left", HTTP_POST, handleLeft);
+  server.on("/right", HTTP_POST, handleRight);
+  server.begin();
+}
+
+void loop() {
+  server.handleClient();
+}
