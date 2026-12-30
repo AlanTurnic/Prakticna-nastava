@@ -1,3 +1,15 @@
+#ZA SAD JE BUGGED CODE MORAM FIXOVATI
+
+
+
+
+
+
+
+
+
+
+
 #include <WiFi.h>
 #include <WebServer.h>
 
